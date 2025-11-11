@@ -7,18 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2025-11-10
+
+### Changed
+- **BREAKING**: Updated `fastmcp` dependency from `==2.5.2` to `>=2.13.0,<3.0.0` for Pydantic 2.12+ compatibility
+- Relaxed SQL validation rules to allow legitimate SQL features:
+  - SQL comments (`--` and `/* */`) are now allowed
+  - `information_schema` queries are now allowed
+  - `UNION` queries are now allowed
+- Improved `describe_table` output: now properly cleans tabs and whitespace from column metadata
+- All server output now uses ASCII-only characters (removed emojis) for Windows console compatibility
+- All server logging now goes to stderr instead of stdout (MCP protocol requirement)
+
 ### Added
+- Network transport support: Added SSE and streamable-http transports for remote access
+  - Configure via `MCP_TRANSPORT`, `MCP_HOST`, `MCP_PORT` environment variables
+- Graceful handling of network connectivity issues during startup
+- Comprehensive troubleshooting documentation in CLAUDE.md
 - Comprehensive test suite for configuration module
 - Type annotations throughout codebase
 - Security policy and vulnerability reporting process
 - Contributing guidelines for open source development
 - MIT license for open source distribution
 
-### Changed
-- Improved error message consistency in configuration validation
-- Enhanced documentation with security best practices
+### Fixed
+- Windows compatibility: Fixed `UnicodeEncodeError` when running on Windows with cp1252 encoding
+- Network error handling: Server now starts with warning instead of crashing when AWS endpoints are unreachable
+- Column metadata parsing: Fixed tab-separated values in DESCRIBE output
 
 ### Security
+- Focused security validation on truly dangerous patterns (multi-statement injection, command execution)
+- Removed overly restrictive patterns that blocked legitimate read-only SQL operations
+- Security philosophy: Athena is read-only by default, so validator focuses on injection prevention
 - Added input validation for all query parameters
 - Implemented SQL injection prevention measures
 - Added security guidelines and best practices documentation

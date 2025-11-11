@@ -66,8 +66,10 @@ class Config:
 
     def validate_aws_credentials(self) -> None:
         """Validate that AWS credentials are available."""
+        import sys
+
         import boto3
-        from botocore.exceptions import ClientError, NoCredentialsError
+        from botocore.exceptions import ClientError, EndpointConnectionError, NoCredentialsError
 
         try:
             # Test credentials by creating a session and making a simple call
@@ -82,6 +84,21 @@ class Config:
                 "3. IAM roles (for EC2/Lambda)\n"
                 "4. AWS profiles: export AWS_PROFILE=your-profile"
             )
+        except EndpointConnectionError as e:
+            # Network connectivity issue - warn but don't fail
+            print(
+                f"[WARNING] Cannot reach AWS endpoints (network issue): {e}",
+                file=sys.stderr,
+            )
+            print(
+                "[WARNING] Skipping AWS credential validation due to network error.",
+                file=sys.stderr,
+            )
+            print(
+                "[WARNING] Ensure you have network connectivity to AWS before running queries.",
+                file=sys.stderr,
+            )
+            # Don't raise - allow server to start, it will fail on actual queries if needed
         except ClientError as e:
             error_code = e.response.get("Error", {}).get("Code", "Unknown")
             raise ValueError(

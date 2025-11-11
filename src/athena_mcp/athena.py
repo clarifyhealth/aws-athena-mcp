@@ -36,17 +36,19 @@ class QueryValidator:
     """Validates and sanitizes SQL queries to prevent injection attacks."""
 
     # Dangerous SQL patterns that should be blocked
+    # Note: Athena is a read-only query service, so many SQL injection risks don't apply
     DANGEROUS_PATTERNS = [
-        r";\s*(drop|delete|truncate|alter|create|insert|update)\s+",
-        r"--\s*",  # SQL comments
-        r"/\*.*?\*/",  # Multi-line comments
-        r"xp_cmdshell",  # Command execution
-        r"sp_executesql",  # Dynamic SQL execution
+        r";\s*(drop|delete|truncate|alter|create|insert|update)\s+",  # Multi-statement injection
+        r"xp_cmdshell",  # SQL Server command execution (not in Athena, but blocked anyway)
+        r"sp_executesql",  # SQL Server dynamic SQL (not in Athena)
         r"exec\s*\(",  # Execute statements
-        r"union\s+.*select",  # Union-based injection
-        r"information_schema",  # Schema information access
-        r"sys\.",  # System table access
     ]
+
+    # Patterns that were removed as too restrictive:
+    # - SQL comments (-- and /* */) - Safe and useful for documentation
+    # - information_schema - Legitimate metadata queries in Athena
+    # - union select - Legitimate SQL operation in read-only context
+    # - sys. tables - Not applicable to Athena
 
     @classmethod
     def validate_query(cls, query: str) -> None:
@@ -305,13 +307,40 @@ class AthenaClient:
             raise AthenaError(f"DESCRIBE {table_name} query timed out", "TIMEOUT", result)
 
         # Extract column information
+        # Note: Athena's DESCRIBE output includes tabs and extra spaces that need cleaning
         columns = []
         for row in result.rows:
+            # Get raw values
+            col_name = row.get("col_name", "")
+            data_type = row.get("data_type", "")
+            comment = row.get("comment", "")
+
+            # Clean up: Athena returns data like "col_name\tdata_type\tcomment" in col_name field
+            # Split on tabs and take first non-empty part, then strip whitespace
+            if "\t" in col_name:
+                parts = col_name.split("\t")
+                col_name = parts[0].strip() if parts else col_name.strip()
+            else:
+                col_name = col_name.strip()
+
+            # Clean data_type and comment similarly
+            if "\t" in data_type:
+                parts = data_type.split("\t")
+                data_type = parts[0].strip() if parts else data_type.strip()
+            else:
+                data_type = data_type.strip()
+
+            if "\t" in comment:
+                parts = comment.split("\t")
+                comment = parts[0].strip() if parts else comment.strip()
+            else:
+                comment = comment.strip()
+
             columns.append(
                 {
-                    "name": row.get("col_name", ""),
-                    "type": row.get("data_type", ""),
-                    "comment": row.get("comment", ""),
+                    "name": col_name,
+                    "type": data_type,
+                    "comment": comment,
                 }
             )
 
